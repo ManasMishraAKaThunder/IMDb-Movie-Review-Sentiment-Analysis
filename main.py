@@ -2,15 +2,7 @@ import streamlit as st
 import tensorflow as tf
 import os
 
-MODEL_PATH = "simple_rnn_imdb.h5"
 
-st.write("Model exists:", os.path.exists(MODEL_PATH))
-
-if os.path.exists(MODEL_PATH):
-    st.write("File size:", os.path.getsize(MODEL_PATH), "bytes")
-
-    with open(MODEL_PATH, "rb") as f:
-        st.write("File header:", repr(f.read(32)))
 
 from tensorflow.keras.datasets import imdb
 from tensorflow.keras.preprocessing import sequence
