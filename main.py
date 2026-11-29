@@ -1,11 +1,8 @@
-
 import streamlit as st
-import numpy as np
 import tensorflow as tf
 
 from tensorflow.keras.datasets import imdb
 from tensorflow.keras.preprocessing import sequence
-from tensorflow.keras.models import load_model
 
 
 # --------------------------------------------------
@@ -13,6 +10,7 @@ from tensorflow.keras.models import load_model
 # --------------------------------------------------
 
 class CompatibleSimpleRNN(tf.keras.layers.SimpleRNN):
+    """Allow loading older models that saved the removed time_major option."""
 
     def __init__(self, *args, **kwargs):
         kwargs.pop("time_major", None)
@@ -24,214 +22,255 @@ class CompatibleSimpleRNN(tf.keras.layers.SimpleRNN):
 # --------------------------------------------------
 
 st.set_page_config(
-    page_title="Sentiment AI | Movie Review Analyzer",
+    page_title="MovieMind | IMDb Sentiment Analysis",
     page_icon="🎬",
     layout="wide",
-    initial_sidebar_state="collapsed"
+    initial_sidebar_state="collapsed",
 )
 
 
 # --------------------------------------------------
-# CUSTOM CSS
+# CUSTOM STYLING
 # --------------------------------------------------
 
-st.markdown("""
-<style>
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    :root {
+        --bg: #0c0d12;
+        --surface: #14161e;
+        --surface-2: #191c26;
+        --border: #292d3a;
+        --text: #f2f3f7;
+        --muted: #9298a8;
+        --accent: #a394ff;
+    }
 
-html, body, [class*="css"] {
-    font-family: 'Inter', sans-serif;
-}
+    html, body, [class*="css"] {
+        font-family: 'DM Sans', sans-serif;
+    }
 
-.stApp {
-    background: linear-gradient(135deg, #09090f 0%, #111124 55%, #10101a 100%);
-    color: #f5f5f5;
-}
+    .stApp {
+        background: var(--bg);
+        color: var(--text);
+    }
 
-.block-container {
-    max-width: 1150px;
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-}
+    .block-container {
+        max-width: 1050px;
+        padding: 2.5rem 2rem 2rem;
+    }
 
-/* Hero */
+    header[data-testid="stHeader"] {
+        background: transparent;
+    }
 
-.hero {
-    text-align: center;
-    padding: 35px 15px 25px 15px;
-}
+    #MainMenu, footer {
+        visibility: hidden;
+    }
 
-.hero-tag {
-    display: inline-block;
-    background: rgba(139, 92, 246, 0.15);
-    color: #bba0ff;
-    border: 1px solid rgba(139, 92, 246, 0.3);
-    padding: 8px 18px;
-    border-radius: 30px;
-    font-size: 12px;
-    letter-spacing: 2px;
-    font-weight: 700;
-}
+    .hero {
+        padding: 35px 0 38px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 28px;
+    }
 
-.hero h1 {
-    font-size: clamp(35px, 5vw, 58px);
-    font-weight: 800;
-    margin-top: 22px;
-    margin-bottom: 12px;
-    background: linear-gradient(90deg, #ffffff, #a78bfa, #60a5fa);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
+    .hero-label {
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        margin-bottom: 18px;
+    }
 
-.hero p {
-    color: #9999b5;
-    font-size: 16px;
-    line-height: 1.8;
-}
+    .hero h1 {
+        color: var(--text);
+        font-size: clamp(38px, 5vw, 55px);
+        line-height: 1.1;
+        font-weight: 800;
+        letter-spacing: -2px;
+        margin: 0 0 16px;
+    }
 
-/* Cards */
+    .hero p {
+        color: var(--muted);
+        font-size: 16px;
+        line-height: 1.7;
+        max-width: 650px;
+        margin: 0;
+    }
 
-.info-card {
-    background: rgba(255,255,255,0.035);
-    border: 1px solid rgba(255,255,255,0.09);
-    border-radius: 16px;
-    padding: 22px;
-    text-align: center;
-    min-height: 110px;
-}
+    .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-bottom: 40px;
+    }
 
-.info-card h3 {
-    color: #a78bfa;
-    font-size: 25px;
-    margin: 0;
-}
+    .stat {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px 22px;
+    }
 
-.info-card p {
-    color: #9999b5;
-    font-size: 12px;
-    margin-top: 8px;
-}
+    .stat-value {
+        color: var(--text);
+        font-size: 23px;
+        font-weight: 700;
+        margin-bottom: 5px;
+    }
 
-/* Section headings */
+    .stat-label {
+        color: var(--muted);
+        font-size: 13px;
+    }
 
-.section-heading {
-    color: #f5f5ff;
-    font-size: 21px;
-    font-weight: 700;
-    margin-top: 35px;
-    margin-bottom: 15px;
-}
+    .section-title {
+        color: var(--text);
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        margin: 0 0 7px;
+    }
 
-/* Text area */
+    .section-description {
+        color: var(--muted);
+        font-size: 14px;
+        margin-bottom: 18px;
+    }
 
-textarea {
-    background-color: #171729 !important;
-    color: white !important;
-    border: 1px solid #373753 !important;
-    border-radius: 12px !important;
-}
+    textarea {
+        background: var(--surface) !important;
+        color: var(--text) !important;
+        border: 1px solid var(--border) !important;
+        border-radius: 10px !important;
+        font-size: 15px !important;
+    }
 
-/* Buttons */
+    textarea:focus {
+        border-color: var(--accent) !important;
+        box-shadow: 0 0 0 1px var(--accent) !important;
+    }
 
-.stButton > button {
-    background: linear-gradient(90deg, #7c3aed, #4f46e5);
-    color: white;
-    border: none;
-    border-radius: 10px;
-    padding: 12px;
-    font-weight: 700;
-    transition: 0.3s;
-    width: 100%;
-}
+    .stButton > button {
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+        font-weight: 600;
+        min-height: 43px;
+        transition: all 0.2s ease;
+    }
 
-.stButton > button:hover {
-    background: linear-gradient(90deg, #6d28d9, #4338ca);
-    border: none;
-    transform: translateY(-2px);
-}
+    .stButton > button:hover {
+        border-color: var(--accent);
+        color: white;
+        background: #242236;
+    }
 
-/* Result */
+    div.stButton > button[kind="primary"] {
+        background: var(--accent);
+        border: none;
+        color: #11111a;
+        font-weight: 700;
+    }
 
-.result-card {
-    padding: 30px;
-    border-radius: 18px;
-    background: rgba(255,255,255,0.04);
-    border: 1px solid rgba(255,255,255,0.1);
-    text-align: center;
-    margin-top: 25px;
-}
+    div.stButton > button[kind="primary"]:hover {
+        background: #b0a4ff;
+        color: #11111a;
+    }
 
-.positive {
-    color: #4ade80;
-    font-size: 35px;
-    font-weight: 800;
-}
+    .result-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 28px;
+        margin-top: 20px;
+        text-align: center;
+    }
 
-.negative {
-    color: #fb7185;
-    font-size: 35px;
-    font-weight: 800;
-}
+    .positive {
+        color: #65d6a0;
+        font-size: 27px;
+        font-weight: 800;
+    }
 
-.confidence {
-    color: #c4b5fd;
-    font-size: 15px;
-}
+    .negative {
+        color: #ff8290;
+        font-size: 27px;
+        font-weight: 800;
+    }
 
-/* Footer */
+    .footer {
+        border-top: 1px solid var(--border);
+        padding: 25px 0 10px;
+        margin-top: 55px;
+        color: var(--muted);
+        font-size: 12px;
+        text-align: center;
+    }
 
-.footer {
-    text-align: center;
-    color: #77778e;
-    font-size: 12px;
-    padding: 35px 0 10px 0;
-}
+    @media (max-width: 650px) {
+        .block-container {
+            padding: 1.5rem 1rem;
+        }
 
-</style>
-""", unsafe_allow_html=True)
+        .stats {
+            grid-template-columns: 1fr;
+        }
+
+        .hero h1 {
+            font-size: 38px;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # --------------------------------------------------
-# LOAD MODEL AND DATA
+# LOAD MODEL AND IMDb WORD INDEX
 # --------------------------------------------------
 
 @st.cache_resource
 def load_resources():
-
     word_index = imdb.get_word_index()
 
-    reverse_word_index = {
-        value: key for key, value in word_index.items()
-    }
-
-    model = load_model(
+    model = tf.keras.models.load_model(
         "simple_rnn_imdb.h5",
         custom_objects={
             "SimpleRNN": CompatibleSimpleRNN,
             "keras.layers.SimpleRNN": CompatibleSimpleRNN,
+            "tensorflow.keras.layers.SimpleRNN": CompatibleSimpleRNN,
         },
-        compile=False
+        compile=False,
     )
 
-    return word_index, reverse_word_index, model
+    return word_index, model
 
 
 try:
-    word_index, reverse_word_index, model = load_resources()
-
-except Exception as e:
-    st.error(f"Unable to load model or dataset: {e}")
+    with st.spinner("Loading the sentiment model..."):
+        word_index, model = load_resources()
+except Exception as error:
+    st.error(f"Unable to load the model or IMDb word index: {error}")
+    st.info(
+        "Check that simple_rnn_imdb.h5 is in the repository root and "
+        "that the deployed TensorFlow version is compatible with the model."
+    )
     st.stop()
 
 
 # --------------------------------------------------
-# PREPROCESSING
+# TEXT PREPROCESSING
 # --------------------------------------------------
 
-def preprocess_text(text):
-
-    words = text.lower().split()
+def preprocess_text(review):
+    words = review.lower().split()
 
     encoded_review = [
         word_index[word] + 3 if word in word_index else 2
@@ -240,86 +279,95 @@ def preprocess_text(text):
 
     padded_review = sequence.pad_sequences(
         [encoded_review],
-        maxlen=500
+        maxlen=500,
+        padding="pre",
+        truncating="pre",
     )
 
     return padded_review
 
 
 # --------------------------------------------------
-# PREDICTION
+# SENTIMENT PREDICTION
 # --------------------------------------------------
 
 def predict_sentiment(review):
+    processed_review = preprocess_text(review)
 
-    processed_input = preprocess_text(review)
+    prediction = model.predict(processed_review, verbose=0)
+    positive_probability = float(prediction[0][0])
 
-    prediction = model.predict(
-        processed_input,
-        verbose=0
+    sentiment = (
+        "Positive" if positive_probability >= 0.5 else "Negative"
     )
 
-    score = float(prediction[0][0])
+    confidence = (
+        positive_probability
+        if sentiment == "Positive"
+        else 1.0 - positive_probability
+    )
 
-    sentiment = "Positive" if score >= 0.5 else "Negative"
-
-    confidence = score if score >= 0.5 else 1 - score
-
-    return sentiment, score, confidence
-
-
-# --------------------------------------------------
-# HERO SECTION
-# --------------------------------------------------
-
-st.markdown("""
-<div class="hero">
-
-    <span class="hero-tag">
-        ✦ DEEP LEARNING PROJECT
-    </span>
-
-    <h1>MovieMind AI</h1>
-
-    <p>
-        Understand the emotions behind every movie review.
-        <br>
-        Powered by Deep Learning and Simple Recurrent Neural Networks.
-    </p>
-
-</div>
-""", unsafe_allow_html=True)
+    return sentiment, positive_probability, confidence
 
 
 # --------------------------------------------------
-# PROJECT INFORMATION
+# EXAMPLE REVIEW CALLBACKS
 # --------------------------------------------------
 
-col1, col2, col3 = st.columns(3)
+def use_positive_example():
+    st.session_state.review = (
+        "This movie was absolutely amazing. The acting was brilliant "
+        "and the story was wonderful."
+    )
 
-with col1:
-    st.markdown("""
-    <div class="info-card">
-        <h3>RNN</h3>
-        <p>Deep Learning Architecture</p>
+
+def use_negative_example():
+    st.session_state.review = (
+        "This movie was terrible. The acting was boring "
+        "and the storyline was disappointing."
+    )
+
+
+# --------------------------------------------------
+# HERO
+# --------------------------------------------------
+
+st.html(
+    """
+    <div class="hero">
+        <div class="hero-label">MOVIEMIND / SENTIMENT ANALYSIS</div>
+        <h1>Every review tells<br>a story.</h1>
+        <p>
+            Explore the sentiment behind movie reviews using a
+            Simple Recurrent Neural Network trained on the IMDb dataset.
+        </p>
     </div>
-    """, unsafe_allow_html=True)
+    """
+)
 
-with col2:
-    st.markdown("""
-    <div class="info-card">
-        <h3>500</h3>
-        <p>Maximum Review Sequence Length</p>
-    </div>
-    """, unsafe_allow_html=True)
 
-with col3:
-    st.markdown("""
-    <div class="info-card">
-        <h3>IMDB</h3>
-        <p>Movie Review Dataset</p>
+# --------------------------------------------------
+# PROJECT STATISTICS
+# --------------------------------------------------
+
+st.html(
+    """
+    <div class="stats">
+        <div class="stat">
+            <div class="stat-value">Simple RNN</div>
+            <div class="stat-label">Model architecture</div>
+        </div>
+        <div class="stat">
+            <div class="stat-value">50,000</div>
+            <div class="stat-label">IMDb reviews in the dataset</div>
+        </div>
+        <div class="stat">
+            <div class="stat-value">500</div>
+            <div class="stat-label">Maximum review sequence length</div>
+        </div>
     </div>
-    """, unsafe_allow_html=True)
+    """
+)
 
 
 # --------------------------------------------------
@@ -327,145 +375,136 @@ with col3:
 # --------------------------------------------------
 
 st.markdown(
-    '<div class="section-heading">🎬 Analyze Your Movie Review</div>',
-    unsafe_allow_html=True
+    """
+    <div class="section-title">Analyze a review</div>
+    <div class="section-description">
+        Paste a movie review below and let the model classify its sentiment.
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
-st.write(
-    "Enter a movie review below and let the AI analyze its sentiment."
-)
+# Example buttons appear before the text area so callbacks update its
+# session-state value safely before the next script run.
+st.caption("Try an example")
+
+example_col1, example_col2, _ = st.columns([1, 1, 3])
+
+with example_col1:
+    st.button(
+        "Use positive example",
+        on_click=use_positive_example,
+        use_container_width=True,
+    )
+
+with example_col2:
+    st.button(
+        "Use negative example",
+        on_click=use_negative_example,
+        use_container_width=True,
+    )
 
 user_input = st.text_area(
-    "Your Review",
-    placeholder="Example: The movie was absolutely fantastic! "
-                "The acting was brilliant and the storyline kept me engaged...",
-    height=180,
+    "Movie review",
+    placeholder=(
+        "Example: The movie was absolutely fantastic! "
+        "The acting was brilliant and the storyline kept me engaged..."
+    ),
+    height=190,
     label_visibility="collapsed",
-    key="review"
+    key="review",
+)
+
+analyze_clicked = st.button(
+    "Analyze sentiment →",
+    type="primary",
+    use_container_width=True,
 )
 
 
 # --------------------------------------------------
-# EXAMPLE REVIEWS
+# CLASSIFICATION RESULTS
 # --------------------------------------------------
 
-st.markdown("**Try an example:**")
-
-example1, example2 = st.columns(2)
-
-with example1:
-
-    if st.button("✨ Positive Review"):
-
-        st.session_state.review = (
-            "This movie was absolutely amazing. "
-            "The acting was brilliant and the story was wonderful."
-        )
-
-        st.rerun()
-
-
-with example2:
-
-    if st.button("🎭 Negative Review"):
-
-        st.session_state.review = (
-            "This movie was terrible. The acting was boring "
-            "and the storyline was disappointing."
-        )
-
-        st.rerun()
-
-
-# --------------------------------------------------
-# CLASSIFICATION
-# --------------------------------------------------
-
-if st.button("🚀 Analyze Sentiment", use_container_width=True):
-
+if analyze_clicked:
     if not user_input.strip():
-
         st.warning("Please enter a movie review first.")
-
     else:
+        try:
+            with st.spinner("Analyzing the review..."):
+                sentiment, score, confidence = predict_sentiment(user_input)
 
-        with st.spinner("AI is analyzing your review..."):
-
-            sentiment, score, confidence = predict_sentiment(
-                user_input
+            st.divider()
+            st.markdown(
+                '<div class="section-title">Analysis result</div>',
+                unsafe_allow_html=True,
             )
 
-        st.markdown("---")
+            if sentiment == "Positive":
+                result_icon = "😊"
+                result_class = "positive"
+                result_label = "POSITIVE SENTIMENT"
+                result_description = (
+                    "The model predicts a positive movie review."
+                )
+            else:
+                result_icon = "😞"
+                result_class = "negative"
+                result_label = "NEGATIVE SENTIMENT"
+                result_description = (
+                    "The model predicts a negative movie review."
+                )
 
-        st.markdown(
-            '<div class="section-heading">Analysis Results</div>',
-            unsafe_allow_html=True
-        )
-
-        if sentiment == "Positive":
-
-            st.markdown("""
-            <div class="result-card">
-                <div style="font-size:45px;">😊</div>
-                <div class="positive">POSITIVE SENTIMENT</div>
-                <p style="color:#aaa;">
-                    The model predicts a positive movie review.
-                </p>
-            </div>
-            """, unsafe_allow_html=True)
-
-        else:
-
-            st.markdown("""
-            <div class="result-card">
-                <div style="font-size:45px;">😞</div>
-                <div class="negative">NEGATIVE SENTIMENT</div>
-                <p style="color:#aaa;">
-                    The model predicts a negative movie review.
-                </p>
-            </div>
-            """, unsafe_allow_html=True)
-
-        st.markdown("<br>", unsafe_allow_html=True)
-
-        result_col1, result_col2 = st.columns(2)
-
-        with result_col1:
-
-            st.metric(
-                "Positive Probability",
-                f"{score * 100:.2f}%"
+            st.markdown(
+                f"""
+                <div class="result-card">
+                    <div style="font-size:42px; margin-bottom:12px;">
+                        {result_icon}
+                    </div>
+                    <div class="{result_class}">{result_label}</div>
+                    <p style="color:#9298a8; margin-bottom:0;">
+                        {result_description}
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
 
-        with result_col2:
+            metric_col1, metric_col2 = st.columns(2)
 
-            st.metric(
-                "Prediction Confidence",
-                f"{confidence * 100:.2f}%"
+            with metric_col1:
+                st.metric(
+                    "Positive probability",
+                    f"{score * 100:.2f}%",
+                )
+
+            with metric_col2:
+                st.metric(
+                    "Prediction confidence",
+                    f"{confidence * 100:.2f}%",
+                )
+
+            st.markdown("**Prediction confidence**")
+            st.progress(confidence)
+
+            st.caption(
+                "Confidence is the model's probability for its predicted "
+                "class; it is not independently verified model accuracy."
             )
 
-        st.markdown("**Prediction Confidence**")
-
-        st.progress(confidence)
-
-        st.caption(
-            "Confidence represents the model's probability "
-            "for the predicted class, not independently verified accuracy."
-        )
+        except Exception as error:
+            st.error(f"Prediction failed: {error}")
 
 
 # --------------------------------------------------
 # FOOTER
 # --------------------------------------------------
 
-st.markdown("""
-<div class="footer">
-
-    <p>BUILT WITH ❤️ USING PYTHON & STREAMLIT</p>
-
-    <p>
-        MovieMind AI | Simple RNN | IMDB Sentiment Analysis
-    </p>
-
-</div>
-""", unsafe_allow_html=True)
+st.html(
+    """
+    <div class="footer">
+        <p>MOVIEMIND — IMDb SENTIMENT ANALYSIS</p>
+        <p>Built with Python · TensorFlow · Streamlit</p>
+    </div>
+    """
+)
