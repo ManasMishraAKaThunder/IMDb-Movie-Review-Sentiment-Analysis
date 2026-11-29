@@ -9,6 +9,17 @@ from tensorflow.keras.models import load_model
 
 
 # --------------------------------------------------
+# LEGACY SIMPLE RNN COMPATIBILITY
+# --------------------------------------------------
+
+class CompatibleSimpleRNN(tf.keras.layers.SimpleRNN):
+
+    def __init__(self, *args, **kwargs):
+        kwargs.pop("time_major", None)
+        super().__init__(*args, **kwargs)
+
+
+# --------------------------------------------------
 # PAGE CONFIGURATION
 # --------------------------------------------------
 
@@ -194,7 +205,14 @@ def load_resources():
         value: key for key, value in word_index.items()
     }
 
-    model = load_model("simple_rnn_imdb.h5")
+    model = load_model(
+        "simple_rnn_imdb.h5",
+        custom_objects={
+            "SimpleRNN": CompatibleSimpleRNN,
+            "keras.layers.SimpleRNN": CompatibleSimpleRNN,
+        },
+        compile=False
+    )
 
     return word_index, reverse_word_index, model
 
@@ -322,33 +340,41 @@ user_input = st.text_area(
     placeholder="Example: The movie was absolutely fantastic! "
                 "The acting was brilliant and the storyline kept me engaged...",
     height=180,
-    label_visibility="collapsed"
+    label_visibility="collapsed",
+    key="review"
 )
 
-# Example reviews
+
+# --------------------------------------------------
+# EXAMPLE REVIEWS
+# --------------------------------------------------
 
 st.markdown("**Try an example:**")
 
 example1, example2 = st.columns(2)
 
 with example1:
+
     if st.button("✨ Positive Review"):
+
         st.session_state.review = (
             "This movie was absolutely amazing. "
             "The acting was brilliant and the story was wonderful."
         )
+
         st.rerun()
 
+
 with example2:
+
     if st.button("🎭 Negative Review"):
+
         st.session_state.review = (
             "This movie was terrible. The acting was boring "
             "and the storyline was disappointing."
         )
-        st.rerun()
 
-if "review" in st.session_state:
-    user_input = st.session_state.review
+        st.rerun()
 
 
 # --------------------------------------------------
@@ -378,7 +404,7 @@ if st.button("🚀 Analyze Sentiment", use_container_width=True):
 
         if sentiment == "Positive":
 
-            st.markdown(f"""
+            st.markdown("""
             <div class="result-card">
                 <div style="font-size:45px;">😊</div>
                 <div class="positive">POSITIVE SENTIMENT</div>
@@ -390,7 +416,7 @@ if st.button("🚀 Analyze Sentiment", use_container_width=True):
 
         else:
 
-            st.markdown(f"""
+            st.markdown("""
             <div class="result-card">
                 <div style="font-size:45px;">😞</div>
                 <div class="negative">NEGATIVE SENTIMENT</div>
